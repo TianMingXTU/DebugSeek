@@ -38,7 +38,7 @@ export class Store {
     this.root = vscode.Uri.joinPath(folder.uri, ROOT_DIR);
   }
 
-  private problemDir(id: string): vscode.Uri {
+  problemDir(id: string): vscode.Uri {
     return vscode.Uri.joinPath(this.root, "problems", id);
   }
 
@@ -107,6 +107,16 @@ export class Store {
     return uri;
   }
 
+  async loadRecord(id: string): Promise<string | undefined> {
+    try {
+      const uri = vscode.Uri.joinPath(this.problemDir(id), "record.md");
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      return new TextDecoder().decode(bytes);
+    } catch {
+      return undefined;
+    }
+  }
+
   async loadHistory(): Promise<HistoryEntry[]> {
     return (await readJson<HistoryEntry[]>(
       vscode.Uri.joinPath(this.root, "history.json")
@@ -125,6 +135,16 @@ export class Store {
     await vscode.workspace.fs.writeFile(
       vscode.Uri.joinPath(this.root, "history.json"),
       enc(history)
+    );
+  }
+
+  async deleteHistoryEntry(id: string): Promise<void> {
+    const history = await this.loadHistory();
+    const filtered = history.filter((h) => h.id !== id);
+    await vscode.workspace.fs.createDirectory(this.root);
+    await vscode.workspace.fs.writeFile(
+      vscode.Uri.joinPath(this.root, "history.json"),
+      enc(filtered)
     );
   }
 }

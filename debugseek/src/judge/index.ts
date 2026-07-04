@@ -1,4 +1,4 @@
-import { DeepSeekClient } from "../deepseek/client";
+import { ModelProvider } from "../model/provider";
 import { ChatMessage, Conversation, JudgeResult, Verdict } from "../types";
 import { buildJudgeMessage, JudgeSubmission } from "./prompt";
 
@@ -29,7 +29,7 @@ function normalizeVerdict(v: any): Verdict {
  * model keeps full memory across submissions.
  */
 export async function judgeSubmission(
-  client: DeepSeekClient,
+  client: ModelProvider,
   conv: Conversation,
   sub: JudgeSubmission,
   totalBugs: number,

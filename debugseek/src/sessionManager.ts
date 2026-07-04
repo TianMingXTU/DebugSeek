@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { DeepSeekClient } from "./deepseek/client";
+import { ModelProvider } from "./model/provider";
 import { Store } from "./store/store";
 import { Session } from "./session";
 
@@ -12,7 +12,7 @@ export class SessionManager {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly client: DeepSeekClient
+    private readonly client: ModelProvider
   ) {}
 
   get(): Session | undefined {

@@ -1,4 +1,4 @@
-import { DeepSeekClient } from "../deepseek/client";
+import { ModelProvider } from "../model/provider";
 import { GeneratedProblem, Level, ProblemFile } from "../types";
 import { ProblemPlan, validatePlan } from "./plan";
 import {
@@ -65,7 +65,7 @@ function validateImplementation(
 }
 
 async function runPlanPhase(
-  client: DeepSeekClient,
+  client: ModelProvider,
   params: GenerateParams
 ): Promise<ProblemPlan> {
   const { system, user } = buildPlanPrompt(params);
@@ -94,7 +94,7 @@ async function runPlanPhase(
 }
 
 async function runImplementPhase(
-  client: DeepSeekClient,
+  client: ModelProvider,
   params: GenerateParams,
   plan: ProblemPlan
 ): Promise<GeneratedProblem> {
@@ -131,7 +131,7 @@ async function runImplementPhase(
  * plantedBugs come exclusively from phase A; phase B must embed each wrongSnippet.
  */
 export async function generateProblem(
-  client: DeepSeekClient,
+  client: ModelProvider,
   params: GenerateParams
 ): Promise<GeneratedProblem> {
   const plan = await runPlanPhase(client, params);

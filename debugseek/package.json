@@ -57,7 +57,7 @@
       },
       {
         "command": "debugseek.setApiKey",
-        "title": "DebugSeek: 设置 DeepSeek API Key",
+        "title": "DebugSeek: 设置当前服务商的 API Key",
         "category": "DebugSeek"
       },
       {
@@ -68,6 +68,21 @@
       {
         "command": "debugseek.showHistory",
         "title": "DebugSeek: 查看做题历史",
+        "category": "DebugSeek"
+      },
+      {
+        "command": "debugseek.switchProvider",
+        "title": "DebugSeek: 切换大模型服务商",
+        "category": "DebugSeek"
+      },
+      {
+        "command": "debugseek.customSetBaseUrl",
+        "title": "DebugSeek: 设置自定义 API 地址",
+        "category": "DebugSeek"
+      },
+      {
+        "command": "debugseek.customSetModel",
+        "title": "DebugSeek: 设置自定义模型名",
         "category": "DebugSeek"
       }
     ],
@@ -110,15 +125,61 @@
     "configuration": {
       "title": "DebugSeek",
       "properties": {
-        "debugseek.apiBaseUrl": {
+        "debugseek.activeProvider": {
+          "type": "string",
+          "default": "deepseek",
+          "enum": ["deepseek", "openai", "qwen", "glm", "custom"],
+          "description": "当前使用的大模型服务商。"
+        },
+        "debugseek.providers.deepseek.apiBaseUrl": {
           "type": "string",
           "default": "https://api.deepseek.com",
-          "description": "DeepSeek API 基础地址（OpenAI 兼容）。"
+          "description": "DeepSeek API 基础地址。"
         },
-        "debugseek.model": {
+        "debugseek.providers.deepseek.model": {
           "type": "string",
           "default": "deepseek-chat",
-          "description": "用于出题与判题的模型名。"
+          "description": "DeepSeek 模型名。"
+        },
+        "debugseek.providers.openai.apiBaseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "OpenAI API 基础地址。"
+        },
+        "debugseek.providers.openai.model": {
+          "type": "string",
+          "default": "gpt-4o",
+          "description": "OpenAI 模型名。"
+        },
+        "debugseek.providers.qwen.apiBaseUrl": {
+          "type": "string",
+          "default": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "description": "通义千问 API 基础地址。"
+        },
+        "debugseek.providers.qwen.model": {
+          "type": "string",
+          "default": "qwen-plus",
+          "description": "通义千问模型名。"
+        },
+        "debugseek.providers.glm.apiBaseUrl": {
+          "type": "string",
+          "default": "https://open.bigmodel.cn/api/paas/v4",
+          "description": "智谱 GLM API 基础地址。"
+        },
+        "debugseek.providers.glm.model": {
+          "type": "string",
+          "default": "glm-4-plus",
+          "description": "智谱 GLM 模型名。"
+        },
+        "debugseek.providers.custom.apiBaseUrl": {
+          "type": "string",
+          "default": "",
+          "description": "自定义 OpenAI 兼容 API 地址，示例: https://your-proxy.com/v1。可通过面板中「设置」按钮配置。"
+        },
+        "debugseek.providers.custom.model": {
+          "type": "string",
+          "default": "",
+          "description": "自定义服务商的模型名。可通过面板中「设置」按钮配置。"
         }
       }
     }

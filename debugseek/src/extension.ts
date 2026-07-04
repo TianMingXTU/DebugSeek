@@ -1,15 +1,24 @@
 import * as vscode from "vscode";
 import { DeepSeekClient } from "./deepseek/client";
+import { SecretManager } from "./model/secrets";
+import { ProviderRegistry } from "./model/registry";
 import { SessionManager } from "./sessionManager";
 import { PanelProvider } from "./panel/panel";
+import { QueueManager } from "./queue";
 import { markBugCommand } from "./commands/markBug";
 import { showHistoryCommand } from "./commands/history";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const client = new DeepSeekClient(context);
+  const secretManager = new SecretManager(context.secrets);
+  const registry = new ProviderRegistry(secretManager);
+  const client = new DeepSeekClient(context, registry);
   const manager = new SessionManager(context, client);
 
-  const provider = new PanelProvider(context.extensionUri, client, manager);
+  const provider = new PanelProvider(context.extensionUri, registry, manager);
+
+  // Wire up queue manager
+  const queue = new QueueManager(client, () => manager.get());
+  provider.setQueue(queue);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(PanelProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
@@ -31,21 +40,90 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })
   );
 
+  // ---- provider management ------------------------------------------------
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("debugseek.switchProvider", async () => {
+      const all = registry.getAllConfigs();
+      const picked = await vscode.window.showQuickPick(
+        all.map((c) => ({
+          label: c.name,
+          description: c.id === registry.activeProviderId ? "当前" : "",
+          value: c.id,
+        })),
+        { title: "切换大模型服务商", placeHolder: "选择服务商" }
+      );
+      if (!picked || picked.value === registry.activeProviderId) {
+        return;
+      }
+      await registry.switchTo(picked.value);
+      vscode.window.showInformationMessage(`DebugSeek: 已切换至 ${picked.label}`);
+      void provider.refresh();
+    })
+  );
+
   context.subscriptions.push(
     vscode.commands.registerCommand("debugseek.setApiKey", async () => {
+      const p = registry.getActiveProvider();
       const key = await vscode.window.showInputBox({
-        title: "设置 DeepSeek API Key",
+        title: `设置 ${p.name} API Key`,
         prompt: "密钥仅存于 VSCode SecretStorage，不会写入设置文件。",
         password: true,
         ignoreFocusOut: true,
       });
       if (key?.trim()) {
-        await client.setApiKey(key.trim());
-        vscode.window.showInformationMessage("DebugSeek: API Key 已保存。");
+        await p.setApiKey(key.trim());
+        vscode.window.showInformationMessage(`DebugSeek: ${p.name} API Key 已保存。`);
         void provider.refresh();
       }
     })
   );
+
+  // ---- custom provider configuration --------------------------------------
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("debugseek.customSetBaseUrl", async () => {
+      const current = vscode.workspace
+        .getConfiguration("debugseek")
+        .get("providers.custom.apiBaseUrl", "");
+      const url = await vscode.window.showInputBox({
+        title: "设置自定义 API 地址",
+        prompt: "示例: https://api.openai.com/v1",
+        value: current || undefined,
+        ignoreFocusOut: true,
+      });
+      if (url !== undefined && url.trim()) {
+        await vscode.workspace
+          .getConfiguration("debugseek")
+          .update("providers.custom.apiBaseUrl", url.trim(), vscode.ConfigurationTarget.Global);
+        vscode.window.showInformationMessage("DebugSeek: 自定义 API 地址已保存。");
+        void provider.refresh();
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("debugseek.customSetModel", async () => {
+      const current = vscode.workspace
+        .getConfiguration("debugseek")
+        .get("providers.custom.model", "");
+      const model = await vscode.window.showInputBox({
+        title: "设置自定义模型名",
+        prompt: "示例: gpt-4o-mini、qwen-plus、glm-4-plus",
+        value: current || undefined,
+        ignoreFocusOut: true,
+      });
+      if (model !== undefined && model.trim()) {
+        await vscode.workspace
+          .getConfiguration("debugseek")
+          .update("providers.custom.model", model.trim(), vscode.ConfigurationTarget.Global);
+        vscode.window.showInformationMessage("DebugSeek: 自定义模型名已保存。");
+        void provider.refresh();
+      }
+    })
+  );
+
+  // ---- problem generation -------------------------------------------------
 
   context.subscriptions.push(
     vscode.commands.registerCommand("debugseek.newProblem", async () => {
@@ -55,7 +133,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       await vscode.commands.executeCommand("workbench.view.extension.debugseek");
       const language = await vscode.window.showQuickPick(
-        ["C#", "Python", "JavaScript", "TypeScript", "Go", "Java", "C++"],
+        ["C#", "Python", "JavaScript", "TypeScript", "Go", "Java", "C++", "Rust", "Swift"],
         { title: "出题语言", placeHolder: "选择编程语言" }
       );
       if (!language) {

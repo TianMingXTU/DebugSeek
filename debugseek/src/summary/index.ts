@@ -1,4 +1,4 @@
-import { DeepSeekClient } from "../deepseek/client";
+import { ModelProvider } from "../model/provider";
 import {
   AnswerKey,
   Conversation,
@@ -79,7 +79,7 @@ export interface SummaryOutput {
 }
 
 export async function generateSummary(
-  client: DeepSeekClient,
+  client: ModelProvider,
   conv: Conversation,
   meta: ProblemMeta,
   answer: AnswerKey

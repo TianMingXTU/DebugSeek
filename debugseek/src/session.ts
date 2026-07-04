@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { DeepSeekClient } from "./deepseek/client";
+import { ModelProvider } from "./model/provider";
 import { Store } from "./store/store";
 import { generateProblem } from "./generator";
 import { GenerateParams } from "./generator/prompt";
@@ -46,7 +46,7 @@ export class Session {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly client: DeepSeekClient,
+    private readonly client: ModelProvider,
     private readonly store: Store
   ) {}
 
@@ -172,6 +172,59 @@ export class Session {
     }
   }
 
+  /** Batch generate: save to store + history, auto-finish current, don't open files. */
+  async batchNewProblem(params: GenerateParams): Promise<{ id: string; title: string }> {
+    // Auto-finish current problem if any
+    if (this.meta && this.conv) {
+      try {
+        const { recordMarkdown, historyEntry } = await generateSummary(
+          this.client, this.conv, this.meta, this.answer!,
+        );
+        historyEntry.foundCount = this.conv.foundBugIds.length;
+        this.conv.feed.push({ kind: "summary", ts: new Date().toISOString(), text: recordMarkdown });
+        await this.store.saveConversation(this.conv);
+        await this.store.saveRecord(this.meta.id, recordMarkdown);
+        await this.store.upsertHistory(historyEntry);
+      } catch { /* ignore */ }
+    }
+
+    const generated = await generateProblem(this.client, params);
+    const id = `p_${Date.now().toString(36)}`;
+    const meta: ProblemMeta = {
+      id, language: params.language, domain: params.domain, level: params.level,
+      userRequirement: params.userRequirement, title: generated.title,
+      spec: generated.spec, hints: generated.hints,
+      bonusOptimizations: generated.bonusOptimizations,
+      createdAt: new Date().toISOString(),
+    };
+    const answer: AnswerKey = {
+      plantedBugs: generated.plantedBugs,
+      bonusOptimizations: generated.bonusOptimizations,
+    };
+
+    await this.store.saveProblem(meta, answer, generated.files);
+    const conv = buildSeedConversation(meta, answer, generated.files);
+    conv.feed.push({
+      kind: "notice", ts: new Date().toISOString(),
+      text: `新题已生成：${meta.title}。`,
+    });
+    await this.store.saveConversation(conv);
+
+    // Set as active
+    this.meta = meta;
+    this.answer = answer;
+    this.conv = conv;
+    await this.context.workspaceState.update(CURRENT_KEY, id);
+
+    await this.store.upsertHistory({
+      id, title: meta.title, language: meta.language, domain: meta.domain, level: meta.level,
+      createdAt: meta.createdAt, foundCount: 0, totalCount: answer.plantedBugs.length,
+      bonusFound: 0, bonusTotal: answer.bonusOptimizations.length,
+    });
+
+    return { id, title: meta.title };
+  }
+
   async markBug(sub: Omit<JudgeSubmission, "alreadyFound">): Promise<void> {
     if (!this.conv || !this.answer || !this.meta) {
       throw new Error("当前没有进行中的题目，请先按 Ctrl+Shift+D 出题。");
@@ -243,7 +296,7 @@ export class Session {
     this.notify();
   }
 
-  async finish(): Promise<void> {
+  async finish(silent = false): Promise<void> {
     if (!this.conv || !this.answer || !this.meta) {
       throw new Error("当前没有进行中的题目。");
     }
@@ -266,8 +319,10 @@ export class Session {
       const recordUri = await this.store.saveRecord(this.meta.id, recordMarkdown);
       await this.store.upsertHistory(historyEntry);
 
-      const doc = await vscode.workspace.openTextDocument(recordUri);
-      await vscode.window.showTextDocument(doc, { preview: true });
+      if (!silent) {
+        const doc = await vscode.workspace.openTextDocument(recordUri);
+        await vscode.window.showTextDocument(doc, { preview: true });
+      }
 
       // Clear current problem; next "出新题" starts a fresh conversation.
       this.meta = undefined;
